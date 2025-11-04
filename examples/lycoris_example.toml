@@ -1,0 +1,153 @@
+# Example configuration for LyCORIS training
+# LyCORIS (Lora beYond Conventional methods, Other Rank adaptation Implementations for Stable diffusion)
+# offers advanced alternatives to standard LoRA training with algorithms like LoHa, LoKr, and more.
+
+# Output path for training runs. Each training run makes a new directory in here.
+output_dir = '/data/diffusion_pipe_training_runs/lycoris_training'
+
+# Dataset config file.
+dataset = 'examples/dataset.toml'
+
+# training settings
+epochs = 1000
+micro_batch_size_per_gpu = 1
+pipeline_stages = 1
+gradient_accumulation_steps = 1
+gradient_clipping = 1.0
+warmup_steps = 100
+
+# eval settings
+eval_every_n_epochs = 1
+eval_before_first_step = true
+eval_micro_batch_size_per_gpu = 1
+eval_gradient_accumulation_steps = 1
+
+# misc settings
+save_every_n_epochs = 2
+checkpoint_every_n_minutes = 120
+activation_checkpointing = true
+partition_method = 'parameters'
+save_dtype = 'bfloat16'
+caching_batch_size = 1
+steps_per_print = 1
+video_clip_mode = 'single_beginning'
+
+# Model configuration (example using Flux - adjust for your model)
+[model]
+type = 'flux'
+model_path = '/path/to/flux/model'
+dtype = 'bfloat16'
+timestep_sample_method = 'logit_normal'
+
+# ===========================
+# LyCORIS ADAPTER CONFIGURATION
+# ===========================
+# LyCORIS supports multiple advanced algorithms. Choose one and configure it below.
+
+# -----------------------------
+# EXAMPLE 1: LoHa (Hadamard Product representation)
+# LoHa provides better expressiveness than standard LoRA for similar parameter counts.
+# It uses Hadamard product for better rank adaptation.
+# -----------------------------
+
+[adapter]
+type = 'loha'
+rank = 32                    # Dimension for linear layers (similar to LoRA rank)
+dropout = 0.0                # Dropout rate for regularization
+dtype = 'bfloat16'          # Dtype for the adapter weights
+
+# Optional LoHa-specific parameters:
+# conv_dim = 32              # Dimension for convolutional layers (defaults to rank)
+# conv_alpha = 32            # Alpha for convolutional layers (defaults to alpha)
+# use_tucker = false         # Enable Tucker decomposition for more efficiency
+# use_scalar = false         # Train additional scalar for weight difference
+# dora_wd = false            # Enable DoRA (Weight-Decomposed Low-Rank Adaptation)
+
+# -----------------------------
+# EXAMPLE 2: LoKr (Kronecker Product representation)
+# LoKr uses Kronecker product for even more parameter efficiency than LoHa.
+# Best for very large models where you want minimal parameter overhead.
+# -----------------------------
+
+# [adapter]
+# type = 'lokr'
+# rank = 32
+# dropout = 0.0
+# dtype = 'bfloat16'
+#
+# # LoKr-specific parameters:
+# factor = -1                # Decomposition factor (-1 = smallest decomposition, more efficient)
+# decompose_both = false     # Decompose both resulting matrices for more compression
+# use_tucker = false         # Enable Tucker decomposition
+# use_scalar = false         # Train additional scalar
+# dora_wd = false            # Enable DoRA method
+
+# -----------------------------
+# EXAMPLE 3: LoCon (LoRA for Convolution layers)
+# LoCon extends LoRA to work with both linear and convolutional layers.
+# Useful for models with significant convolution operations.
+# -----------------------------
+
+# [adapter]
+# type = 'locon'
+# rank = 32
+# dropout = 0.0
+# dtype = 'bfloat16'
+# conv_dim = 32              # Dimension for convolutional layers
+# conv_alpha = 32            # Alpha for convolutional layers
+
+# -----------------------------
+# EXAMPLE 4: DyLoRA (Dynamic LoRA)
+# DyLoRA trains multiple rank LoRAs simultaneously, allowing you to select
+# the best rank after training without retraining.
+# -----------------------------
+
+# [adapter]
+# type = 'dylora'
+# rank = 32                  # Maximum rank to train
+# dropout = 0.0
+# dtype = 'bfloat16'
+# block_size = 8             # Update unit size for dynamic rank selection
+
+# -----------------------------
+# EXAMPLE 5: (IA)³ (Infused Adapter by Inhibiting and Amplifying Inner Activations)
+# (IA)³ is a very lightweight method that only learns scaling vectors.
+# Extremely parameter-efficient but may have less flexibility.
+# -----------------------------
+
+# [adapter]
+# type = 'ia3'
+# rank = 32                  # Note: (IA)³ doesn't use traditional rank, but this sets the dimension
+# dropout = 0.0
+# dtype = 'bfloat16'
+
+# -----------------------------
+# EXAMPLE 6: Diag-OFT (Orthogonal Finetuning)
+# OFT preserves the hyperspherical energy of neurons, which can help
+# maintain model properties better than other methods.
+# -----------------------------
+
+# [adapter]
+# type = 'diag-oft'
+# rank = 32
+# dropout = 0.0
+# dtype = 'bfloat16'
+# rescaled = false           # Enable rescaling
+# # constraint = 0.5         # Optional: add constraints
+
+# You can also initialize from an existing adapter
+# init_from_existing = '/data/diffusion_pipe_training_runs/previous_run/epoch50'
+
+[optimizer]
+# AdamW from the optimi library with Kahan summation
+type = 'adamw_optimi'
+lr = 2e-5
+betas = [0.9, 0.99]
+weight_decay = 0.01
+eps = 1e-8
+
+[monitoring]
+enable_wandb = false
+wandb_api_key = ''
+wandb_tracker_name = ''
+wandb_run_name = ''

@@ -12,6 +12,12 @@ from PIL import Image, ImageOps
 from torchvision import transforms
 import imageio
 
+try:
+    from lycoris import create_lycoris, LycorisNetwork
+    LYCORIS_AVAILABLE = True
+except ImportError:
+    LYCORIS_AVAILABLE = False
+
 from utils.common import is_main_process, VIDEO_EXTENSIONS, round_to_nearest_multiple, round_down_to_multiple
 
 
@@ -180,12 +186,82 @@ class BasePipeline:
                 bias='none',
                 target_modules=target_linear_modules
             )
+            self.peft_config = peft_config
+            self.lora_model = peft.get_peft_model(self.transformer, peft_config)
+            if is_main_process():
+                self.lora_model.print_trainable_parameters()
+        elif adapter_type in ['loha', 'lokr', 'locon', 'ia3', 'dylora', 'diag-oft']:
+            if not LYCORIS_AVAILABLE:
+                raise ImportError(
+                    'LyCORIS is not installed. Please install it with: pip install lycoris-lora'
+                )
+
+            # Create target module regex pattern from target_linear_modules
+            # LyCORIS uses regex patterns to match module names
+            if target_linear_modules:
+                # Escape dots and create OR pattern
+                pattern = '|'.join(re.escape(name) for name in target_linear_modules)
+                target_pattern = {'target_name': [pattern]}
+            else:
+                # Default to all Linear layers
+                target_pattern = {'target_name': ['.*']}
+
+            # Set the target modules for LyCORIS
+            LycorisNetwork.apply_preset(target_pattern)
+
+            # Build LyCORIS kwargs
+            lycoris_kwargs = {
+                'multiplier': 1.0,
+                'linear_dim': adapter_config['rank'],
+                'linear_alpha': adapter_config.get('alpha', adapter_config['rank']),
+                'algo': adapter_type,
+            }
+
+            # Add optional parameters
+            if 'dropout' in adapter_config:
+                lycoris_kwargs['dropout'] = adapter_config['dropout']
+            if 'conv_dim' in adapter_config:
+                lycoris_kwargs['conv_dim'] = adapter_config['conv_dim']
+            if 'conv_alpha' in adapter_config:
+                lycoris_kwargs['conv_alpha'] = adapter_config['conv_alpha']
+
+            # Algorithm-specific parameters
+            if adapter_type in ['loha', 'lokr']:
+                if 'use_tucker' in adapter_config:
+                    lycoris_kwargs['use_tucker'] = adapter_config['use_tucker']
+                if 'use_scalar' in adapter_config:
+                    lycoris_kwargs['use_scalar'] = adapter_config['use_scalar']
+                if 'dora_wd' in adapter_config:
+                    lycoris_kwargs['dora_wd'] = adapter_config['dora_wd']
+
+            if adapter_type == 'lokr':
+                if 'factor' in adapter_config:
+                    lycoris_kwargs['factor'] = adapter_config['factor']
+                if 'decompose_both' in adapter_config:
+                    lycoris_kwargs['decompose_both'] = adapter_config['decompose_both']
+
+            if adapter_type == 'dylora':
+                if 'block_size' in adapter_config:
+                    lycoris_kwargs['block_size'] = adapter_config['block_size']
+
+            if adapter_type == 'diag-oft':
+                if 'rescaled' in adapter_config:
+                    lycoris_kwargs['rescaled'] = adapter_config['rescaled']
+                if 'constraint' in adapter_config:
+                    lycoris_kwargs['constraint'] = adapter_config['constraint']
+
+            # Create LyCORIS network
+            self.lycoris_net = create_lycoris(self.transformer, **lycoris_kwargs)
+            self.lycoris_net.apply_to()
+
+            if is_main_process():
+                # Print trainable parameters similar to PEFT
+                trainable_params = sum(p.numel() for p in self.transformer.parameters() if p.requires_grad)
+                all_params = sum(p.numel() for p in self.transformer.parameters())
+                print(f'trainable params: {trainable_params:,} || all params: {all_params:,} || trainable%: {100 * trainable_params / all_params:.2f}')
         else:
             raise NotImplementedError(f'Adapter type {adapter_type} is not implemented')
-        self.peft_config = peft_config
-        self.lora_model = peft.get_peft_model(self.transformer, peft_config)
-        if is_main_process():
-            self.lora_model.print_trainable_parameters()
+
         for name, p in self.transformer.named_parameters():
             p.original_name = name
             if p.requires_grad:

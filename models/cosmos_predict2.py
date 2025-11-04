@@ -252,10 +252,18 @@ class CosmosPredict2Pipeline(BasePipeline):
             return []
 
     def save_adapter(self, save_dir, peft_state_dict):
-        self.peft_config.save_pretrained(save_dir)
-        # ComfyUI format.
-        peft_state_dict = {'diffusion_model.'+k: v for k, v in peft_state_dict.items()}
-        safetensors.torch.save_file(peft_state_dict, save_dir / 'adapter_model.safetensors', metadata={'format': 'pt'})
+        adapter_type = self.config['adapter']['type']
+        if adapter_type == 'lora':
+            self.peft_config.save_pretrained(save_dir)
+            # ComfyUI format.
+            peft_state_dict = {'diffusion_model.'+k: v for k, v in peft_state_dict.items()}
+            safetensors.torch.save_file(peft_state_dict, save_dir / 'adapter_model.safetensors', metadata={'format': 'pt'})
+        elif adapter_type in ['loha', 'lokr', 'locon', 'ia3', 'dylora', 'diag-oft']:
+            # Save LyCORIS adapter in standard format
+            from safetensors.torch import save_file
+            save_file(peft_state_dict, save_dir / 'adapter.safetensors', metadata={'format': 'pt', 'adapter_type': adapter_type})
+        else:
+            raise NotImplementedError(f'Adapter type {adapter_type} is not implemented')
 
     def save_model(self, save_dir, state_dict):
         state_dict = {'net.'+k: v for k, v in state_dict.items()}

@@ -121,6 +121,34 @@ def set_config_defaults(config):
             adapter_config.setdefault('dropout', 0.0)
             adapter_config.setdefault('dtype', model_dtype_str)
             adapter_config['dtype'] = DTYPE_MAP[adapter_config['dtype']]
+        elif adapter_type in ['loha', 'lokr', 'locon', 'ia3', 'dylora', 'diag-oft']:
+            # LyCORIS adapters
+            # Set alpha to rank if not specified (similar to LoRA)
+            adapter_config.setdefault('alpha', adapter_config['rank'])
+            adapter_config.setdefault('dropout', 0.0)
+            adapter_config.setdefault('dtype', model_dtype_str)
+            adapter_config['dtype'] = DTYPE_MAP[adapter_config['dtype']]
+
+            # Set defaults for optional LyCORIS parameters
+            adapter_config.setdefault('conv_dim', adapter_config['rank'])
+            adapter_config.setdefault('conv_alpha', adapter_config.get('alpha', adapter_config['rank']))
+
+            # Algorithm-specific defaults
+            if adapter_type in ['loha', 'lokr']:
+                adapter_config.setdefault('use_tucker', False)
+                adapter_config.setdefault('use_scalar', False)
+                adapter_config.setdefault('dora_wd', False)
+
+            if adapter_type == 'lokr':
+                adapter_config.setdefault('factor', -1)  # -1 means smallest decomposition
+                adapter_config.setdefault('decompose_both', False)
+
+            if adapter_type == 'dylora':
+                adapter_config.setdefault('block_size', 8)
+
+            if adapter_type == 'diag-oft':
+                adapter_config.setdefault('rescaled', False)
+                # constraint is optional, no default
         else:
             raise NotImplementedError(f'Adapter type {adapter_type} is not implemented')
 

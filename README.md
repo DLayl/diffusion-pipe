@@ -5,6 +5,7 @@ Models supported: SDXL, Flux, LTX-Video, HunyuanVideo (t2v), Cosmos, Lumina Imag
 
 ## Features
 - Pipeline parallelism, for training models larger than can fit on a single GPU
+- **LoRA and LyCORIS training support** - Train with standard LoRA or advanced LyCORIS algorithms (LoHa, LoKr, LoCon, DyLoRA, (IA)³, Diag-OFT). See [LyCORIS Training Guide](./docs/lycoris_training.md)
 - Useful metrics logged to Tensorboard
 - Compute metrics on a held-out eval set, for measuring generalization
 - Training state checkpointing and resuming from checkpoint

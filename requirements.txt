@@ -7,6 +7,7 @@ pillow
 sentencepiece
 protobuf
 peft
+lycoris-lora
 torch-optimi
 tensorboard
 tqdm
